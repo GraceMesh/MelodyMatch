@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f0d17">
+<title>MelodyMatch — find songs that sound alike</title>
+<link rel="manifest" href="manifest.webmanifest">
+<style>
+  :root {
+    --bg: #0f0d17; --card: #1a1726; --line: #2b2740; --text: #f2f0f7; --muted: #a39dba;
+    --accent: #ff7a59; --accent2: #ffb347; --ok: #6ee7b7;
+    --r: 16px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 640px; margin: 0 auto;
+    padding: max(20px, env(safe-area-inset-top)) 16px max(32px, env(safe-area-inset-bottom)); }
+
+  header { padding: 12px 0 20px; }
+  h1 { font-size: 1.9rem; margin: 0 0 4px; letter-spacing: -.02em; }
+  h1 span { background: linear-gradient(90deg, var(--accent), var(--accent2));
+    -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .sub { color: var(--muted); margin: 0; }
+
+  form { background: var(--card); border: 1px solid var(--line); border-radius: var(--r);
+    padding: 16px; display: grid; gap: 14px; }
+  label { font-size: .85rem; color: var(--muted); display: block; margin-bottom: 6px; }
+  input, select { width: 100%; font: inherit; color: var(--text); background: var(--bg);
+    border: 1px solid var(--line); border-radius: 12px; padding: 14px; min-height: 50px; }
+  input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .row { display: grid; grid-template-columns: 1fr 110px; gap: 10px; }
+  button { font: 600 1rem/1 inherit; font-family: inherit; color: #1a0f0a; border: 0;
+    border-radius: 12px; min-height: 52px; cursor: pointer;
+    background: linear-gradient(90deg, var(--accent), var(--accent2)); }
+  button:disabled { opacity: .6; }
+  .paste { position: relative; }
+  .paste button { position: absolute; right: 6px; top: 6px; min-height: 38px; padding: 0 12px;
+    font-size: .85rem; background: var(--line); color: var(--text); }
+  .paste input { padding-right: 78px; }
+
+  .note { font-size: .8rem; color: var(--muted); margin: 0; }
+  .banner { background: #3a2a12; color: #ffd9a0; border-radius: 12px; padding: 10px 12px;
+    font-size: .85rem; margin-bottom: 14px; }
+  .err { background: #3a1620; color: #ffb4c0; border-radius: 12px; padding: 12px; margin-top: 16px; }
+
+  .seed { display: flex; gap: 12px; align-items: center; margin: 24px 0 8px; }
+  .seed .k { font-size: .75rem; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+  h2 { font-size: 1rem; margin: 20px 0 10px; color: var(--muted); font-weight: 500; }
+
+  ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+  li { display: flex; gap: 12px; align-items: center; background: var(--card);
+    border: 1px solid var(--line); border-radius: var(--r); padding: 10px; }
+  .cover { width: 64px; height: 64px; border-radius: 10px; flex: none; object-fit: cover;
+    background: linear-gradient(135deg, #2b2740, #3d2a4f); }
+  .meta { min-width: 0; flex: 1; }
+  .t { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .a { color: var(--muted); font-size: .9rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tags { display: flex; gap: 6px; margin-top: 4px; flex-wrap: wrap; }
+  .tag { font-size: .7rem; padding: 2px 8px; border-radius: 99px; background: var(--line); color: var(--muted); }
+  .tag.lang { color: var(--ok); }
+  .actions { display: flex; flex-direction: column; gap: 6px; flex: none; }
+  .icon { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center;
+    background: var(--line); color: var(--text); text-decoration: none; border: 0; padding: 0; min-height: 0; }
+  .icon.play { background: var(--accent); color: #1a0f0a; }
+  .icon svg { width: 20px; height: 20px; }
+
+  .loading { text-align: center; color: var(--muted); padding: 32px 0; }
+  .bars { display: inline-flex; gap: 4px; height: 28px; align-items: flex-end; margin-bottom: 8px; }
+  .bars i { width: 5px; background: var(--accent); border-radius: 3px; animation: eq 1s infinite ease-in-out; }
+  .bars i:nth-child(2) { animation-delay: .15s } .bars i:nth-child(3) { animation-delay: .3s }
+  .bars i:nth-child(4) { animation-delay: .45s } .bars i:nth-child(5) { animation-delay: .6s }
+  @keyframes eq { 0%,100% { height: 6px } 50% { height: 28px } }
+  @media (prefers-reduced-motion: reduce) { .bars i { animation: none; height: 16px; } }
+  footer { margin-top: 32px; font-size: .75rem; color: var(--muted); text-align: center; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Melody<span>Match</span></h1>
+    <p class="sub">Paste a song. Get songs that <em>sound</em> like it, in the language you want.</p>
+  </header>
+
+  <div id="demo" class="banner" hidden>Demo mode: the server has no Cyanite key yet, so results are placeholders.</div>
+
+  <form id="f">
+    <div>
+      <label for="url">Song link</label>
+      <div class="paste">
+        <input id="url" type="url" inputmode="url" autocomplete="off" required
+          placeholder="Spotify, YouTube, Apple Music, Deezer…">
+        <button type="button" id="pasteBtn">Paste</button>
+      </div>
+    </div>
+    <div class="row">
+      <div>
+        <label for="lang">Language of results</label>
+        <select id="lang"><option value="any">Any language</option></select>
+      </div>
+      <div>
+        <label for="limit">How many</label>
+        <select id="limit"><option>6</option><option selected>12</option><option>20</option><option>30</option></select>
+      </div>
+    </div>
+    <button id="go" type="submit">Find similar songs</button>
+    <p class="note">Matches are based on how the music sounds (melody, harmony, rhythm, instruments), not on the lyrics.</p>
+  </form>
+
+  <section id="out" aria-live="polite"></section>
+
+  <footer>Audio similarity by Cyanite.ai · Lyrics language via LRCLIB · Links via song.link</footer>
+</main>
+
+<audio id="player" preload="none"></audio>
+
+<script>
+const $ = s => document.querySelector(s);
+const out = $('#out'), player = $('#player');
+let LANGS = {};
+
+const ICON = {
+  play: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>',
+  pause: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg>',
+  open: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>',
+};
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const langName = c => c === 'instrumental' ? 'Instrumental' : (LANGS[c] || null);
+
+// Load languages + remember last choice
+fetch('/api/languages').then(r => r.json()).then(({ languages, demo }) => {
+  LANGS = languages;
+  $('#demo').hidden = !demo;
+  const sel = $('#lang');
+  Object.entries(languages).sort((a, b) => a[1].localeCompare(b[1]))
+    .forEach(([code, name]) => sel.add(new Option(name, code)));
+  try { sel.value = localStorage.getItem('mm-lang') || 'any'; } catch {}
+});
+
+// Accept links shared via ?url=… (e.g. from the phone's share sheet)
+const shared = new URLSearchParams(location.search).get('url') || new URLSearchParams(location.search).get('text');
+if (shared) $('#url').value = (shared.match(/https?:\/\/\S+/) || [shared])[0];
+
+$('#pasteBtn').onclick = async () => {
+  try { $('#url').value = (await navigator.clipboard.readText()).trim(); } catch { $('#url').focus(); }
+};
+
+$('#f').onsubmit = async (e) => {
+  e.preventDefault();
+  const language = $('#lang').value;
+  try { localStorage.setItem('mm-lang', language); } catch {}
+  $('#go').disabled = true;
+  out.innerHTML = `<div class="loading"><div class="bars"><i></i><i></i><i></i><i></i><i></i></div>
+    <div>Listening for similar songs${language !== 'any' ? ' and checking lyrics language' : ''}…</div></div>`;
+  try {
+    const res = await fetch('/api/similar', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url: $('#url').value, language, limit: $('#limit').value }) });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Request failed');
+    render(data);
+  } catch (err) {
+    out.innerHTML = `<div class="err">${esc(err.message)}</div>`;
+  } finally { $('#go').disabled = false; }
+};
+
+function render({ seed, results, checked, language }) {
+  const seedLang = langName(seed.language);
+  let html = `<div class="seed">
+      ${seed.cover ? `<img class="cover" src="${esc(seed.cover)}" alt="">` : '<div class="cover"></div>'}
+      <div class="meta"><div class="k">Your song</div><div class="t">${esc(seed.title)}</div>
+      <div class="a">${esc(seed.artist)}${seedLang ? ' · ' + esc(seedLang) : ''}</div></div></div>`;
+
+  if (!results.length) {
+    html += `<div class="err">No ${language !== 'any' ? esc(LANGS[language]) + ' ' : ''}songs found among the ${checked} closest matches. Try "Any language" or a different song.</div>`;
+    out.innerHTML = html; return;
+  }
+  html += `<h2>${results.length} similar-sounding songs${language !== 'any' ? ' in ' + esc(LANGS[language]) : ''}</h2><ul>`;
+  for (const t of results) {
+    const ln = langName(t.language);
+    html += `<li>
+      ${t.cover ? `<img class="cover" loading="lazy" src="${esc(t.cover)}" alt="">` : '<div class="cover"></div>'}
+      <div class="meta"><div class="t">${esc(t.title)}</div><div class="a">${esc(t.artist)}</div>
+        <div class="tags"><span class="tag">#${t.rank} match</span>${ln ? `<span class="tag lang">${esc(ln)}</span>` : ''}</div></div>
+      <div class="actions">
+        ${t.preview ? `<button class="icon play" data-src="${esc(t.preview)}" aria-label="Play preview">${ICON.play}</button>` : ''}
+        <a class="icon" href="${esc(t.url)}" target="_blank" rel="noopener" aria-label="Open in Spotify">${ICON.open}</a>
+      </div></li>`;
+  }
+  out.innerHTML = html + '</ul>';
+}
+
+// Preview playback (one at a time)
+out.addEventListener('click', (e) => {
+  const b = e.target.closest('button.play'); if (!b) return;
+  const playing = !player.paused && player.src === b.dataset.src;
+  document.querySelectorAll('button.play').forEach(x => x.innerHTML = ICON.play);
+  if (playing) { player.pause(); return; }
+  player.src = b.dataset.src; player.play(); b.innerHTML = ICON.pause;
+});
+player.onended = () => document.querySelectorAll('button.play').forEach(x => x.innerHTML = ICON.play);
+</script>
+</body>
+</html>
